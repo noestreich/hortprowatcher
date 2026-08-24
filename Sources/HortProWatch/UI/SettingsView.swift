@@ -2,14 +2,57 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
-    var body: some View {
-        TabView {
-            AccessTab().tabItem { Label("Zugang", systemImage: "person.badge.key") }
-            NotificationTab().tabItem { Label("Benachrichtigung", systemImage: "bell") }
-            ScheduleTab().tabItem { Label("Abfrage", systemImage: "clock") }
+    /// Bewusst keine TabView: macOS 26 rendert deren Leiste in die Titelleiste
+    /// und klappt sie bei schmalen Fenstern in ein "»"-Überlaufmenü. Eine
+    /// segmentierte Auswahl bleibt bei jeder Breite sichtbar und berechenbar.
+    enum Tab: String, CaseIterable, Identifiable {
+        case access = "Zugang"
+        case notification = "Benachrichtigung"
+        case schedule = "Abfrage"
+
+        var id: Self { self }
+
+        var symbol: String {
+            switch self {
+            case .access: return "person.badge.key"
+            case .notification: return "bell"
+            case .schedule: return "clock"
+            }
         }
-        .padding(20)
-        .frame(width: 480)
+    }
+
+    @State private var tab: Tab
+
+    init(initial: Tab = .access) {
+        _tab = State(initialValue: initial)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $tab) {
+                ForEach(Tab.allCases) { item in
+                    Label(item.rawValue, systemImage: item.symbol).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+
+            Divider()
+
+            // Feste Höhe, sonst springt das Fenster bei jedem Tabwechsel.
+            Group {
+                switch tab {
+                case .access: AccessTab()
+                case .notification: NotificationTab()
+                case .schedule: ScheduleTab()
+                }
+            }
+            .frame(height: 460)
+        }
+        .frame(width: 540)
     }
 }
 
