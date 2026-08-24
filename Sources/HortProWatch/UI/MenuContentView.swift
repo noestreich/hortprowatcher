@@ -46,15 +46,30 @@ struct MenuContentView: View {
     // MARK: - Bausteine
 
     private var header: some View {
-        HStack {
-            Text("HortPRO Watcher").font(.headline)
-            Spacer()
-            Toggle("", isOn: Binding(
-                get: { watcher.isRunning },
-                set: { $0 ? watcher.start() : watcher.stop() }))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("HortPRO Watcher").font(.headline)
+                Spacer()
+                // Beschriftet, sonst ist nicht erkennbar, was der Schalter tut.
+                Toggle(isOn: Binding(
+                    get: { watcher.isRunning },
+                    set: { $0 ? watcher.start() : watcher.stop() })) {
+                    Text("Überwachung").font(.callout)
+                }
                 .toggleStyle(.switch)
-                .controlSize(.mini)
-                .help(watcher.isRunning ? "Überwachung läuft" : "Überwachung pausiert")
+                .controlSize(.small)
+                .help(watcher.isRunning
+                      ? "Überwachung läuft — das Portal wird regelmäßig abgefragt."
+                      : "Überwachung pausiert — das Portal wird nicht abgefragt.")
+            }
+
+            if !watcher.isRunning {
+                Label("Pausiert — es wird nichts abgefragt und nichts gemeldet.",
+                      systemImage: "pause.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -71,7 +86,8 @@ struct MenuContentView: View {
     private var recentActivity: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Zuletzt").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("Letzte Ereignisse").font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(pollDescription).font(.caption).foregroundStyle(.secondary)
             }
@@ -188,7 +204,7 @@ private struct KidStatusRow: View {
             return "Anwesend seit \(Watcher.time(since)) Uhr"
         }
         if let end = status.lastDeparture, let start = status.lastArrival {
-            var text = "Zuletzt \(Watcher.day(start)), "
+            var text = "Zuletzt da am \(Watcher.day(start)), "
                      + "\(Watcher.time(start))–\(Watcher.time(end)) Uhr"
             if let minutes = status.lastDurationMinutes {
                 text += " (\(Watcher.duration(minutes)))"
