@@ -36,6 +36,7 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .frame(maxWidth: 440)
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
@@ -52,7 +53,20 @@ struct SettingsView: View {
             }
             .frame(height: 460)
         }
+        // Kein .frame(maxHeight: .infinity) und kein
+        // .windowResizability(.contentSize): beides macht die Höhe
+        // unbestimmt, und dann entsteht das Fenster gar nicht erst.
+        // Stattdessen feste Grösse über AppKit — dann gibt es auch keinen
+        // Leerraum, in dem die Leiste herumrutschen könnte.
         .frame(width: 540)
+        .background(WindowConfigurator { window in
+            // Einstellungsfenster fester Grösse — so ist es auf dem Mac üblich.
+            window.styleMask.remove(.resizable)
+            // macOS stellt die zuletzt gespeicherte Fenstergrösse wieder her,
+            // und die hängt an der Szenen-ID. Ohne das Zurücksetzen bliebe ein
+            // einmal aufgezogenes Fenster für immer zu gross.
+            window.setContentSize(NSSize(width: 540, height: 512))
+        })
     }
 }
 

@@ -39,7 +39,7 @@ struct HortProWatchApp: App {
         }
         // Kein .windowResizability(.contentSize): damit kommt das Fenster mit
         // diesem Layout gar nicht erst zustande.
-        .defaultSize(width: 540, height: 560)
+        .defaultSize(width: 540, height: 512)
         .defaultPosition(.center)
 
         Window("Verlauf", id: "log") {

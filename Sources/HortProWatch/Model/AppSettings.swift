@@ -103,8 +103,22 @@ final class AppSettings: ObservableObject {
         pushoverEnabled = defaults.object(forKey: "pushoverEnabled") as? Bool ?? false
         pushoverUser = defaults.string(forKey: "pushoverUser") ?? ""
         localNotificationsEnabled = defaults.object(forKey: "localNotificationsEnabled") as? Bool ?? false
-        hasPassword = defaults.bool(forKey: "hasPassword")
-        hasPushoverToken = defaults.bool(forKey: "hasPushoverToken")
+        // Einmalige Übernahme: vor Einführung der Flags war der Schlüsselbund
+        // die einzige Quelle. Ohne das stünde nach dem Update "nicht
+        // eingerichtet" da, obwohl alles hinterlegt ist.
+        if defaults.object(forKey: "hasPassword") == nil {
+            hasPassword = !(Keychain.get("portal-password") ?? "").isEmpty
+            defaults.set(hasPassword, forKey: "hasPassword")
+        } else {
+            hasPassword = defaults.bool(forKey: "hasPassword")
+        }
+
+        if defaults.object(forKey: "hasPushoverToken") == nil {
+            hasPushoverToken = !(Keychain.get("pushover-token") ?? "").isEmpty
+            defaults.set(hasPushoverToken, forKey: "hasPushoverToken")
+        } else {
+            hasPushoverToken = defaults.bool(forKey: "hasPushoverToken")
+        }
         loaded = true
     }
 
