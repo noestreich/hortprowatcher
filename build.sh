@@ -47,10 +47,27 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "==> Signiere (ad-hoc)"
-# Ohne stabile Signatur vergisst macOS die Automation-Berechtigung
-# bei jedem Neubau und fragt wieder nach.
-codesign --force --sign - --timestamp=none "$APP" 2>/dev/null
+# Die Signatur bestimmt, als "wer" die App gegenüber Schlüsselbund und
+# Automation-Berechtigung auftritt. Eine Ad-hoc-Signatur ändert sich bei
+# JEDEM Build -> macOS hält die App für eine andere und fragt erneut nach.
+# Eine selbstsignierte Identität bleibt stabil. Anlegen: siehe README.
+SIGN_IDENTITY="${HORTPRO_SIGN_IDENTITY:-}"
+if [ -z "$SIGN_IDENTITY" ] \
+   && security find-identity -v -p codesigning 2>/dev/null \
+      | grep -q "HortPRO Watcher Self-Signed"; then
+    SIGN_IDENTITY="HortPRO Watcher Self-Signed"
+fi
+
+if [ -n "$SIGN_IDENTITY" ]; then
+    echo "==> Signiere mit '$SIGN_IDENTITY'"
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP"
+else
+    echo "==> Signiere ad-hoc"
+    echo "    Hinweis: Ad-hoc-Signaturen wechseln bei jedem Build. Schlüsselbund"
+    echo "    und Automation fragen deshalb nach jedem Neubau erneut nach."
+    echo "    Abhilfe: selbstsignierte Identität anlegen, siehe README."
+    codesign --force --sign - --timestamp=none "$APP" 2>/dev/null
+fi
 
 echo "==> Fertig: $APP"
 

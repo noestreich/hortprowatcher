@@ -9,16 +9,34 @@ final class AppSettings: ObservableObject {
     // MARK: Zugang
     @Published var email: String = "" { didSet { persist() } }
 
-    /// Liegt im Schlüsselbund, nicht in den UserDefaults.
-    var password: String {
-        get { Keychain.get("portal-password") ?? "" }
-        set {
-            newValue.isEmpty ? Keychain.remove("portal-password")
-                             : Keychain.set(newValue, for: "portal-password")
-            objectWillChange.send()
+    /// Ob ein Passwort hinterlegt ist, wird als Flag gemerkt — sonst würde
+    /// jeder Blick auf `isConfigured` den Schlüsselbund anfassen, und das
+    /// passiert im Menüpanel im Sekundentakt. Das eigentliche Passwort wird
+    /// nur beim tatsächlichen Login gelesen.
+    @Published private(set) var hasPassword: Bool = false
+
+    func setPassword(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            Keychain.remove("portal-password")
+        } else {
+            Keychain.set(trimmed, for: "portal-password")
         }
+        hasPassword = !trimmed.isEmpty
+        defaults.set(hasPassword, forKey: "hasPassword")
     }
-    var hasPassword: Bool { !(Keychain.get("portal-password") ?? "").isEmpty }
+
+    /// Greift auf den Schlüsselbund zu — nur aufrufen, wenn wirklich angemeldet
+    /// werden muss.
+    func readPassword() -> String {
+        let value = Keychain.get("portal-password") ?? ""
+        if value.isEmpty, hasPassword {
+            // Eintrag wurde ausserhalb der App entfernt: Flag nachziehen.
+            hasPassword = false
+            defaults.set(false, forKey: "hasPassword")
+        }
+        return value
+    }
 
     // MARK: Abfrage
     @Published var intervalMinutes: Int = 5 { didSet { persist() } }
@@ -42,13 +60,27 @@ final class AppSettings: ObservableObject {
     @Published var pushoverUser: String = "" { didSet { persist() } }
     @Published var localNotificationsEnabled = false { didSet { persist() } }
 
-    var pushoverToken: String {
-        get { Keychain.get("pushover-token") ?? "" }
-        set {
-            newValue.isEmpty ? Keychain.remove("pushover-token")
-                             : Keychain.set(newValue, for: "pushover-token")
-            objectWillChange.send()
+    /// Ebenfalls gecacht: `notificationConfig()` wird pro Ereignis gebaut.
+    @Published private(set) var hasPushoverToken: Bool = false
+    private var pushoverTokenCache: String?
+
+    func setPushoverToken(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            Keychain.remove("pushover-token")
+        } else {
+            Keychain.set(trimmed, for: "pushover-token")
         }
+        pushoverTokenCache = trimmed
+        hasPushoverToken = !trimmed.isEmpty
+        defaults.set(hasPushoverToken, forKey: "hasPushoverToken")
+    }
+
+    func readPushoverToken() -> String {
+        if let cached = pushoverTokenCache { return cached }
+        let value = Keychain.get("pushover-token") ?? ""
+        pushoverTokenCache = value
+        return value
     }
 
     // MARK: - Laden / Sichern
@@ -71,6 +103,8 @@ final class AppSettings: ObservableObject {
         pushoverEnabled = defaults.object(forKey: "pushoverEnabled") as? Bool ?? false
         pushoverUser = defaults.string(forKey: "pushoverUser") ?? ""
         localNotificationsEnabled = defaults.object(forKey: "localNotificationsEnabled") as? Bool ?? false
+        hasPassword = defaults.bool(forKey: "hasPassword")
+        hasPushoverToken = defaults.bool(forKey: "hasPushoverToken")
         loaded = true
     }
 

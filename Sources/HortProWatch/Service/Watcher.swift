@@ -103,8 +103,13 @@ final class Watcher: ObservableObject {
         }
 
         do {
-            try await client.ensureSession(email: settings.email,
-                                           password: settings.password)
+            // Sitzung hält Wochen — das Passwort wird nur geholt, wenn sie
+            // tatsächlich abgelaufen ist.
+            if await !client.isSessionAlive() {
+                let password = settings.readPassword()
+                guard !password.isEmpty else { throw PortalError.noCredentials }
+                try await client.login(email: settings.email, password: password)
+            }
             let kids = try await client.kids()
             var events: [WatchEvent] = []
             var statuses: [KidStatus] = []
@@ -303,7 +308,7 @@ final class Watcher: ObservableObject {
     func notificationConfig() -> NotificationConfig {
         NotificationConfig(iMessageRecipients: settings.activeRecipients,
                            pushoverEnabled: settings.pushoverEnabled,
-                           pushoverToken: settings.pushoverToken,
+                           pushoverToken: settings.pushoverEnabled ? settings.readPushoverToken() : "",
                            pushoverUser: settings.pushoverUser,
                            localNotifications: settings.localNotificationsEnabled)
     }

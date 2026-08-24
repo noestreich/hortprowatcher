@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import UserNotifications
 
@@ -29,11 +30,21 @@ enum Notifier {
         var report = DeliveryReport()
         let text = title + "\n" + body
 
-        for handle in settings.iMessageRecipients {
-            if await sendIMessage(to: handle, text: text) {
-                report.delivered.append(handle)
+        if !settings.iMessageRecipients.isEmpty {
+            // Erst prüfen, dann senden: ohne laufende Nachrichten-App mit
+            // verbundenem Account geht der Versand sonst wortlos schief.
+            if let problem = await ensureMessagesReady() {
+                for handle in settings.iMessageRecipients {
+                    report.failed.append("\(handle) (\(problem))")
+                }
             } else {
-                report.failed.append(handle)
+                for handle in settings.iMessageRecipients {
+                    if let problem = await sendIMessage(to: handle, text: text) {
+                        report.failed.append("\(handle) (\(problem))")
+                    } else {
+                        report.delivered.append(handle)
+                    }
+                }
             }
         }
 
@@ -56,29 +67,122 @@ enum Notifier {
 
     // MARK: - iMessage
 
-    static func sendIMessage(to handle: String, text: String) async -> Bool {
+    private static let messagesBundleID = "com.apple.MobileSMS"
+
+    /// Prüft die Nachrichten-App. Rückgabe `nil` heisst startklar, sonst
+    /// steht dort der Grund — der landet dann im Verlauf.
+    static func ensureMessagesReady() async -> String? {
+        let running = NSRunningApplication
+            .runningApplications(withBundleIdentifier: messagesBundleID)
+
+        if running.isEmpty {
+            guard let url = NSWorkspace.shared
+                .urlForApplication(withBundleIdentifier: messagesBundleID) else {
+                return "Nachrichten-App nicht gefunden"
+            }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false      // nicht in den Vordergrund drängen
+            config.addsToRecentItems = false
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: url,
+                                                                 configuration: config)
+            } catch {
+                return "Nachrichten-App liess sich nicht starten"
+            }
+        }
+
+        // Nach dem Start braucht der iMessage-Account einen Moment.
+        for attempt in 0..<12 {
+            switch await runScript(accountStateScript, arguments: []) {
+            case .success(let output) where output == "ok":
+                return nil
+            case .success(let output) where output == "no-account":
+                return "kein iMessage-Account in der Nachrichten-App"
+            default:
+                break
+            }
+            if attempt < 11 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        return "iMessage-Account nicht verbunden"
+    }
+
+    private static let accountStateScript = """
+    on run argv
+        tell application "Messages"
+            set matches to every account whose service type = iMessage
+            if (count of matches) is 0 then return "no-account"
+            if connection status of (item 1 of matches) is connected then
+                return "ok"
+            end if
+            return "not-connected"
+        end tell
+    end run
+    """
+
+    /// Rückgabe `nil` heisst zugestellt, sonst der Fehlergrund.
+    static func sendIMessage(to handle: String, text: String) async -> String? {
+        switch await runScript(iMessageScript, arguments: [handle, text]) {
+        case .success:
+            return nil
+        case .failure(let message):
+            return message
+        }
+    }
+
+    private enum ScriptResult {
+        case success(String)
+        case failure(String)
+    }
+
+    private static func runScript(_ source: String,
+                                  arguments: [String]) async -> ScriptResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-                process.arguments = ["-", handle, text]
+                process.arguments = ["-"] + arguments
 
-                let input = Pipe(), errorPipe = Pipe()
+                let input = Pipe(), output = Pipe(), errors = Pipe()
                 process.standardInput = input
-                process.standardError = errorPipe
-                process.standardOutput = Pipe()
+                process.standardOutput = output
+                process.standardError = errors
 
                 do {
                     try process.run()
-                    input.fileHandleForWriting.write(Data(iMessageScript.utf8))
+                    input.fileHandleForWriting.write(Data(source.utf8))
                     input.fileHandleForWriting.closeFile()
+                    let outData = output.fileHandleForReading.readDataToEndOfFile()
+                    let errData = errors.fileHandleForReading.readDataToEndOfFile()
                     process.waitUntilExit()
-                    continuation.resume(returning: process.terminationStatus == 0)
+
+                    let text = String(decoding: outData, as: UTF8.self)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if process.terminationStatus == 0 {
+                        continuation.resume(returning: .success(text))
+                    } else {
+                        continuation.resume(returning: .failure(
+                            Self.readableError(String(decoding: errData, as: UTF8.self))))
+                    }
                 } catch {
-                    continuation.resume(returning: false)
+                    continuation.resume(returning: .failure("osascript nicht ausführbar"))
                 }
             }
         }
+    }
+
+    /// AppleScript-Fehler sind lang und technisch; die häufigen übersetzen wir.
+    private static func readableError(_ raw: String) -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.contains("-1743") || text.lowercased().contains("not authorized") {
+            return "keine Berechtigung, die Nachrichten-App zu steuern"
+        }
+        if text.contains("-1728") {
+            return "Empfänger in der Nachrichten-App nicht auflösbar"
+        }
+        if text.isEmpty { return "unbekannter Fehler" }
+        return text.split(separator: "\n").last.map(String.init) ?? "unbekannter Fehler"
     }
 
     // MARK: - Pushover

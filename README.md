@@ -28,6 +28,32 @@ Baut nach `dist/`, kopiert nach `/Applications` und startet die App. Ohne
 
 Dann: auf den Schulranzen klicken → **Einstellungen**.
 
+## Wiederkehrende Schlüsselbund-Abfragen abstellen
+
+Der Schlüsselbund erlaubt Zugriff anhand der **Code-Signatur**. Eine Ad-hoc-Signatur
+(`codesign --sign -`) ist bei jedem Build eine andere — macOS hält die App danach
+für ein fremdes Programm und fragt erneut nach dem Schlüsselbund-Passwort. Dasselbe
+gilt für die Automation-Berechtigung der Nachrichten-App.
+
+Wer öfter neu baut, legt sich einmalig eine stabile Identität an:
+
+1. **Schlüsselbundverwaltung** öffnen
+2. Menü *Schlüsselbundverwaltung → Zertifikatsassistent → Zertifikat erstellen…*
+3. Name: `HortPRO Watcher Self-Signed`
+   Identitätstyp: *Selbstsigniertes Root-Zertifikat*
+   Zertifikatstyp: **Codesignatur**
+4. Erstellen, fertig
+
+`build.sh` findet das Zertifikat ab dann von selbst. Alternativ eine andere
+Identität erzwingen:
+
+```bash
+HORTPRO_SIGN_IDENTITY="Meine Identität" ./build.sh --install
+```
+
+Danach beim nächsten Schlüsselbund-Dialog einmal **„Immer erlauben"** wählen — das
+hält dann über Neubauten hinweg.
+
 ## Was drin ist
 
 **Zugang** — E-Mail und Passwort fürs Eltern-Portal. Das Passwort landet im

@@ -132,7 +132,7 @@ private struct AccessTab: View {
 
     private func save() {
         if !password.isEmpty, !password.hasPrefix("••") {
-            settings.password = password
+            settings.setPassword(password)
         }
         busy = true
         status = nil
@@ -196,8 +196,10 @@ private struct NotificationTab: View {
                 Text("iMessage")
             } footer: {
                 Text("Deutsche Rufnummern werden automatisch nach +49 umgeschrieben — "
-                   + "iMessage braucht die internationale Form. "
-                   + "Messages.app muss laufen und angemeldet sein.")
+                   + "iMessage braucht die internationale Form. Läuft die "
+                   + "Nachrichten-App nicht, startet sie die App vor dem Versand "
+                   + "im Hintergrund und wartet, bis der iMessage-Account "
+                   + "verbunden ist.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -207,7 +209,7 @@ private struct NotificationTab: View {
                     TextField("User Key", text: $settings.pushoverUser)
                     SecureField("API Token", text: $pushoverToken)
                         .onChange(of: pushoverToken) { _, value in
-                            if !value.hasPrefix("••") { settings.pushoverToken = value }
+                            if !value.hasPrefix("••") { settings.setPushoverToken(value) }
                         }
                 }
             } header: {
@@ -238,7 +240,7 @@ private struct NotificationTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { if !settings.pushoverToken.isEmpty { pushoverToken = "••••••••" } }
+        .onAppear { if settings.hasPushoverToken { pushoverToken = "••••••••" } }
     }
 
     private func addRecipient() {
