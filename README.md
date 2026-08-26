@@ -28,6 +28,35 @@ Baut nach `dist/`, kopiert nach `/Applications` und startet die App. Ohne
 
 Dann: auf den Schulranzen klicken → **Einstellungen**.
 
+## Signierten, notarisierten Release bauen
+
+```bash
+./build.sh --release
+```
+
+Signiert mit „Developer ID Application" inklusive Hardened Runtime und sicherem
+Zeitstempel, reicht bei Apple ein, wartet auf das Ergebnis, heftet das Ticket an
+und legt `dist/HortPRO Watcher-<version>.zip` ab. Danach läuft die App auf
+fremden Macs ohne Gatekeeper-Warnung.
+
+Voraussetzung ist ein Developer-ID-Zertifikat und ein einmalig gespeichertes
+notarytool-Profil:
+
+```bash
+xcrun notarytool store-credentials "MeinProfil" --apple-id "du@example.com" --team-id "ABCDE12345"
+```
+
+Der Befehl fragt das app-spezifische Passwort ab und legt es im Schlüsselbund
+ab — danach wird es nie wieder gebraucht. Profil- und Zertifikatsnamen lassen
+sich überschreiben:
+
+```bash
+HORTPRO_NOTARY_PROFILE="MeinProfil" HORTPRO_DEV_ID="Developer ID Application: … (…)" ./build.sh --release
+```
+
+Weil eine Developer-ID-Signatur über Builds hinweg stabil bleibt, verschwinden
+damit auch die wiederkehrenden Schlüsselbund- und Automation-Abfragen.
+
 ## Wiederkehrende Schlüsselbund-Abfragen abstellen
 
 Der Schlüsselbund erlaubt Zugriff anhand der **Code-Signatur**. Eine Ad-hoc-Signatur
