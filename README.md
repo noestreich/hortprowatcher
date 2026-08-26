@@ -10,6 +10,8 @@ Reines Swift/SwiftUI. Keine Abhängigkeiten, kein Xcode-Projekt, kein Paketmanag
 
 Der Schulranzen in der Menüleiste ist gefüllt, solange dein Kind angemeldet ist.
 
+![Menüleisten-Panel mit Anwesenheitsstatus, darunter das Verlaufsfenster mit allen Ereignissen und den benachrichtigten Empfängern](docs/screenshot.png)
+
 ## Voraussetzungen
 
 macOS 14 oder neuer, Xcode-Kommandozeilenwerkzeuge (`xcode-select --install`).
