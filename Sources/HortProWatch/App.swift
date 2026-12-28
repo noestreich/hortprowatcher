@@ -12,6 +12,10 @@ final class AppState: ObservableObject {
         self.settings = settings
         self.log = log
         self.watcher = Watcher(settings: settings, log: log)
+
+        // Nach jedem Start läuft die Überwachung von selbst. Ohne Zugangsdaten
+        // nicht: dann startet sie, sobald der Zugang eingerichtet ist.
+        if settings.isConfigured { watcher.start() }
     }
 }
 
