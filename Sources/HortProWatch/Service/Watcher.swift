@@ -14,6 +14,9 @@ struct WatchState: Codable {
     /// erste Lauf die komplette Historie als "neu" melden.
     var seededKids: [String] = []
     var lastPoll: Date?
+    /// Bekannte iServ-Benachrichtigungen; `nil` heisst: Ausgangszustand noch
+    /// nicht erfasst. Optional, damit ältere state.json lesbar bleiben.
+    var iservSeen: [Int]?
 }
 
 struct WatchEvent {
@@ -29,10 +32,23 @@ final class Watcher: ObservableObject {
     @Published private(set) var isPolling = false
     @Published private(set) var lastPoll: Date?
     @Published private(set) var nextPoll: Date?
-    @Published private(set) var lastError: String?
+    @Published private(set) var portalError: String?
+    @Published private(set) var iservError: String?
+    /// Ungelesene iServ-Benachrichtigungen; `nil` = noch nicht abgefragt.
+    @Published private(set) var iservUnread: Int?
     @Published private(set) var isRunning = false
 
+    /// Beide Quellen laufen unabhängig: fällt eine aus, meldet die andere weiter.
+    var lastError: String? {
+        let parts = [portalError, iservError.map { "iServ: \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
     private let client = PortalClient()
+    private let iserv = IServClient()
+    /// Nach abgelehnter Anmeldung nicht alle paar Minuten weiterprobieren —
+    /// das könnte das Konto sperren. Erst ein Klick des Nutzers löst das wieder.
+    private var iservBlocked = false
     private let settings: AppSettings
     private let log: LogStore
     private var state = WatchState()
@@ -89,8 +105,8 @@ final class Watcher: ObservableObject {
 
     func poll(force: Bool = false) async {
         guard !isPolling else { return }
-        guard settings.isConfigured else {
-            lastError = "Zugangsdaten fehlen."
+        guard settings.hasAnySource else {
+            portalError = "Zugangsdaten fehlen."
             return
         }
         isPolling = true
@@ -102,6 +118,11 @@ final class Watcher: ObservableObject {
             saveState()
         }
 
+        if settings.isConfigured { await pollPortal() } else { portalError = nil }
+        if settings.isIServConfigured { await pollIServ(force: force) }
+    }
+
+    private func pollPortal() async {
         do {
             // Sitzung hält Wochen — das Passwort wird nur geholt, wenn sie
             // tatsächlich abgelaufen ist.
@@ -145,14 +166,82 @@ final class Watcher: ObservableObject {
             }
 
             kidStatuses = statuses
-            lastError = nil
+            portalError = nil
             for event in events { await record(event) }
 
         } catch {
             let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            lastError = text
+            portalError = text
             log.append(LogEntry(kind: .error, title: "Abfrage fehlgeschlagen", detail: text))
         }
+    }
+
+    // MARK: - iServ
+
+    private func pollIServ(force: Bool) async {
+        if force { iservBlocked = false }
+        guard !iservBlocked else { return }
+        do {
+            guard let server = URL(string: "https://" + settings.iservHost),
+                  server.host != nil else { throw IServError.invalidHost }
+            let settings = self.settings
+            let items = try await iserv.notifications(
+                server: server, username: settings.iservUsername,
+                password: { await settings.readIServPassword() })
+            iservError = nil
+            iservUnread = items.count
+
+            let known = state.iservSeen
+            let fresh = Self.unseen(items, known: known ?? [])
+            // Die höchsten IDs genügen; ältere tauchen nicht wieder auf.
+            state.iservSeen = Array(Set((known ?? []) + items.map(\.id)).sorted().suffix(1000))
+
+            guard known != nil else {
+                log.append(LogEntry(kind: .poll, title: "iServ: Ausgangszustand erfasst",
+                                    detail: "\(items.count) ungelesen. "
+                                          + "Ab jetzt wird nur noch Neues gemeldet."))
+                return
+            }
+            for item in fresh {
+                await record(.init(kind: .iserv, title: "iServ — \(item.module)",
+                                   detail: item.text, kidName: ""))
+            }
+        } catch {
+            let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            iservBlocked = (error as? IServError)?.needsUserAction ?? false
+            iservError = text
+            log.append(LogEntry(kind: .error, title: "iServ-Abfrage fehlgeschlagen", detail: text))
+        }
+    }
+
+    /// Unbekannte Benachrichtigungen, älteste zuerst.
+    nonisolated static func unseen(_ items: [IServNotification],
+                                   known: [Int]) -> [IServNotification] {
+        let seen = Set(known)
+        return items.filter { !seen.contains($0.id) }.sorted { $0.id < $1.id }
+    }
+
+    /// Prüft neue Zugangsdaten sofort. Bei anderem Server oder Account beginnt
+    /// der Vergleich von vorn, weil die IDs dort nichts bedeuten.
+    func connectIServ(host: String, username: String, password: String?) async {
+        while isPolling { try? await Task.sleep(nanoseconds: 200_000_000) }
+        if host != settings.iservHost || username != settings.iservUsername {
+            state.iservSeen = nil
+        }
+        await iserv.signOut()       // sonst prüfte die alte Sitzung, nicht das Passwort
+        settings.setIServ(host: host, username: username, password: password)
+        await poll(force: true)
+        if iservError == nil, !isRunning { start() }
+    }
+
+    func disconnectIServ() async {
+        while isPolling { try? await Task.sleep(nanoseconds: 200_000_000) }
+        await iserv.signOut()
+        settings.setIServ(host: "", username: "", password: "")
+        state.iservSeen = nil
+        saveState()
+        iservError = nil
+        iservUnread = nil
     }
 
     // MARK: - Prüfungen
@@ -307,6 +396,7 @@ final class Watcher: ObservableObject {
 
     func notificationConfig() -> NotificationConfig {
         NotificationConfig(iMessageRecipients: settings.activeRecipients,
+                           emailRecipients: settings.emailEnabled ? settings.emailRecipients : [],
                            pushoverEnabled: settings.pushoverEnabled,
                            pushoverToken: settings.pushoverEnabled ? settings.readPushoverToken() : "",
                            pushoverUser: settings.pushoverUser,
@@ -323,7 +413,7 @@ final class Watcher: ObservableObject {
 
     func signOut() async {
         await client.signOut()
-        lastError = "Abgemeldet."
+        portalError = "Abgemeldet."
     }
 
     // MARK: - Zustand sichern

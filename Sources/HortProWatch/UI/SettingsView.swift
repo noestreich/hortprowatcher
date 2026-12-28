@@ -6,7 +6,8 @@ struct SettingsView: View {
     /// und klappt sie bei schmalen Fenstern in ein "»"-Überlaufmenü. Eine
     /// segmentierte Auswahl bleibt bei jeder Breite sichtbar und berechenbar.
     enum Tab: String, CaseIterable, Identifiable {
-        case access = "Zugang"
+        case access = "HortPRO"
+        case iserv = "iServ"
         case notification = "Benachrichtigung"
         case schedule = "Abfrage"
 
@@ -15,6 +16,7 @@ struct SettingsView: View {
         var symbol: String {
             switch self {
             case .access: return "person.badge.key"
+            case .iserv: return "graduationcap"
             case .notification: return "bell"
             case .schedule: return "clock"
             }
@@ -36,7 +38,7 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(maxWidth: 440)
+            .frame(maxWidth: 508)
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
@@ -47,6 +49,7 @@ struct SettingsView: View {
             Group {
                 switch tab {
                 case .access: AccessTab()
+                case .iserv: IServTab()
                 case .notification: NotificationTab()
                 case .schedule: ScheduleTab()
                 }
@@ -153,7 +156,7 @@ private struct AccessTab: View {
         Task {
             await watcher.poll(force: true)
             busy = false
-            if let error = watcher.lastError {
+            if let error = watcher.portalError {
                 status = error
                 statusIsError = true
             } else {
@@ -166,6 +169,102 @@ private struct AccessTab: View {
     }
 }
 
+// MARK: - iServ
+
+private struct IServTab: View {
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var watcher: Watcher
+
+    private static let mask = "••••••••••••"
+
+    // Entwurf: übernommen wird erst mit "Anmelden und prüfen".
+    @State private var host = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var status: String?
+    @State private var statusIsError = false
+    @State private var busy = false
+
+    private var canSave: Bool {
+        !busy && !IServClient.normalizeHost(host).isEmpty
+            && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Server", text: $host, prompt: Text("meine-schule.de"))
+                TextField("Account", text: $username, prompt: Text("vorname.nachname"))
+                    .textContentType(.username)
+                SecureField("Passwort", text: $password)
+                    .textContentType(.password)
+                    .onSubmit { if canSave { save() } }
+            } header: {
+                Text("iServ-Schulserver (optional)")
+            } footer: {
+                Text("Meldet alles, was in iServ an der Glocke auftaucht, zum Beispiel neue "
+                   + "Elternbriefe. Es wird nur gelesen: In iServ bleibt alles ungelesen, "
+                   + "bis du es dort öffnest. Das Passwort liegt im Schlüsselbund.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Button(busy ? "Melde an…" : "Anmelden und prüfen", action: save)
+                        .disabled(!canSave)
+                    Spacer()
+                    if settings.hasIServPassword {
+                        Label("Passwort gesichert", systemImage: "checkmark.seal.fill")
+                            .font(.caption).foregroundStyle(.green)
+                    }
+                }
+                if let status {
+                    Label(status, systemImage: statusIsError
+                          ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(statusIsError ? .red : .green)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if settings.isIServConfigured {
+                Section {
+                    Button("iServ-Zugang entfernen", role: .destructive) {
+                        Task {
+                            await watcher.disconnectIServ()
+                            (host, username, password) = ("", "", "")
+                            status = "Zugang entfernt."
+                            statusIsError = false
+                        }
+                    }
+                    .disabled(busy)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            host = settings.iservHost
+            username = settings.iservUsername
+            password = settings.hasIServPassword ? Self.mask : ""
+        }
+    }
+
+    private func save() {
+        host = IServClient.normalizeHost(host)
+        username = username.trimmingCharacters(in: .whitespaces)
+        busy = true
+        status = nil
+        Task {
+            await watcher.connectIServ(host: host, username: username,
+                                       password: password == Self.mask ? nil : password)
+            busy = false
+            statusIsError = watcher.iservError != nil
+            status = watcher.iservError
+                ?? "Angemeldet — \(watcher.iservUnread ?? 0) ungelesene Benachrichtigungen."
+        }
+    }
+}
+
 // MARK: - Benachrichtigung
 
 private struct NotificationTab: View {
@@ -173,6 +272,7 @@ private struct NotificationTab: View {
     @EnvironmentObject private var watcher: Watcher
 
     @State private var newRecipient = ""
+    @State private var newEmail = ""
     @State private var pushoverToken = ""
     @State private var testResult: String?
 
@@ -218,6 +318,36 @@ private struct NotificationTab: View {
             }
 
             Section {
+                Toggle("Per E-Mail benachrichtigen", isOn: $settings.emailEnabled)
+                if settings.emailEnabled {
+                    ForEach(settings.emailRecipients, id: \.self) { address in
+                        HStack {
+                            Image(systemName: "envelope").foregroundStyle(.secondary)
+                            Text(address)
+                            Spacer()
+                            Button {
+                                settings.emailRecipients.removeAll { $0 == address }
+                            } label: {
+                                Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                    HStack {
+                        TextField("E-Mail-Adresse", text: $newEmail).onSubmit(addEmail)
+                        Button("Hinzufügen", action: addEmail)
+                            .disabled(!newEmail.contains("@"))
+                    }
+                }
+            } header: {
+                Text("E-Mail (optional)")
+            } footer: {
+                Text("Verschickt über Apple Mail auf diesem Mac, mit dem dort "
+                   + "eingerichteten Account. Beim ersten Mal fragt macOS nach der Erlaubnis.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section {
                 Toggle("Zusätzlich über Pushover", isOn: $settings.pushoverEnabled)
                 if settings.pushoverEnabled {
                     TextField("User Key", text: $settings.pushoverUser)
@@ -255,6 +385,13 @@ private struct NotificationTab: View {
         }
         .formStyle(.grouped)
         .onAppear { if settings.hasPushoverToken { pushoverToken = "••••••••" } }
+    }
+
+    private func addEmail() {
+        let address = newEmail.trimmingCharacters(in: .whitespaces)
+        guard address.contains("@"), !settings.emailRecipients.contains(address) else { return }
+        settings.emailRecipients.append(address)
+        newEmail = ""
     }
 
     private func addRecipient() {
@@ -355,7 +492,7 @@ private struct ScheduleTab: View {
                 Text("Zeitfenster")
             }
 
-            Section("Worauf achten") {
+            Section("Worauf achten (HortPRO)") {
                 Toggle("An- und Abmeldung", isOn: $settings.watchPresences)
                 Toggle("Nachrichten und Antworten", isOn: $settings.watchMessages)
                 Toggle("Aushänge", isOn: $settings.watchNews)

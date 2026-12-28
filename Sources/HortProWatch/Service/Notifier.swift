@@ -7,7 +7,7 @@ struct DeliveryReport {
     var failed: [String] = []
 }
 
-/// Verschickt Meldungen per iMessage, Pushover und/oder lokaler Mitteilung.
+/// Verschickt Meldungen per iMessage, E-Mail, Pushover und/oder lokaler Mitteilung.
 enum Notifier {
 
     /// Der Text kommt über argv ins AppleScript, nicht per String-Einbau.
@@ -45,6 +45,14 @@ enum Notifier {
                         report.delivered.append(handle)
                     }
                 }
+            }
+        }
+
+        for address in settings.emailRecipients {
+            if let problem = await sendEmail(to: address, subject: title, body: body) {
+                report.failed.append("\(address) (E-Mail: \(problem))")
+            } else {
+                report.delivered.append("\(address) (E-Mail)")
             }
         }
 
@@ -131,13 +139,46 @@ enum Notifier {
         }
     }
 
+    // MARK: - E-Mail
+
+    /// Über Apple Mail statt eigenem SMTP: so braucht die App keine
+    /// Mailserver-Zugangsdaten. Mail startet bei Bedarf von selbst.
+    private static let mailScript = """
+    on run argv
+        tell application "Mail"
+            if (count of accounts) is 0 then return "no-account"
+            set newMessage to make new outgoing message with properties ¬
+                {subject:(item 2 of argv), content:(item 3 of argv), visible:false}
+            tell newMessage
+                make new to recipient at end of to recipients with properties {address:(item 1 of argv)}
+            end tell
+            if (send newMessage) then return "ok"
+            return "not-sent"
+        end tell
+    end run
+    """
+
+    /// Rückgabe `nil` heisst an Mail übergeben, sonst der Fehlergrund.
+    private static func sendEmail(to address: String, subject: String,
+                                  body: String) async -> String? {
+        switch await runScript(mailScript, arguments: [address, subject, body], app: "Mail") {
+        case .success("ok"): return nil
+        case .success("no-account"): return "in Mail ist kein Account eingerichtet"
+        case .success: return "Mail hat den Versand abgelehnt"
+        case .failure(let message): return message
+        }
+    }
+
+    // MARK: - AppleScript
+
     private enum ScriptResult {
         case success(String)
         case failure(String)
     }
 
     private static func runScript(_ source: String,
-                                  arguments: [String]) async -> ScriptResult {
+                                  arguments: [String],
+                                  app: String = "Nachrichten-App") async -> ScriptResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let process = Process()
@@ -163,7 +204,7 @@ enum Notifier {
                         continuation.resume(returning: .success(text))
                     } else {
                         continuation.resume(returning: .failure(
-                            Self.readableError(String(decoding: errData, as: UTF8.self))))
+                            Self.readableError(String(decoding: errData, as: UTF8.self), app: app)))
                     }
                 } catch {
                     continuation.resume(returning: .failure("osascript nicht ausführbar"))
@@ -173,13 +214,13 @@ enum Notifier {
     }
 
     /// AppleScript-Fehler sind lang und technisch; die häufigen übersetzen wir.
-    private static func readableError(_ raw: String) -> String {
+    private static func readableError(_ raw: String, app: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.contains("-1743") || text.lowercased().contains("not authorized") {
-            return "keine Berechtigung, die Nachrichten-App zu steuern"
+            return "keine Berechtigung, \(app) zu steuern"
         }
         if text.contains("-1728") {
-            return "Empfänger in der Nachrichten-App nicht auflösbar"
+            return "Empfänger nicht auflösbar (\(app))"
         }
         if text.isEmpty { return "unbekannter Fehler" }
         return text.split(separator: "\n").last.map(String.init) ?? "unbekannter Fehler"
@@ -235,13 +276,14 @@ enum Notifier {
 /// nach Einstellungen fragen muss, während er im Hintergrund läuft.
 struct NotificationConfig: Sendable {
     var iMessageRecipients: [String] = []
+    var emailRecipients: [String] = []
     var pushoverEnabled = false
     var pushoverToken = ""
     var pushoverUser = ""
     var localNotifications = false
 
     var hasAnyChannel: Bool {
-        !iMessageRecipients.isEmpty
+        !iMessageRecipients.isEmpty || !emailRecipients.isEmpty
             || (pushoverEnabled && !pushoverToken.isEmpty && !pushoverUser.isEmpty)
             || localNotifications
     }

@@ -3,7 +3,7 @@ import SwiftUI
 
 struct LogEntry: Codable, Identifiable, Equatable {
     enum Kind: String, Codable, CaseIterable {
-        case arrival, departure, message, reply, news, voting, poll, error
+        case arrival, departure, message, reply, news, voting, iserv, poll, error
 
         var label: String {
             switch self {
@@ -13,6 +13,7 @@ struct LogEntry: Codable, Identifiable, Equatable {
             case .reply: return "Antwort"
             case .news: return "Aushang"
             case .voting: return "Abfrage"
+            case .iserv: return "iServ"
             case .poll: return "Abfragelauf"
             case .error: return "Fehler"
             }
@@ -26,6 +27,7 @@ struct LogEntry: Codable, Identifiable, Equatable {
             case .reply: return "arrowshape.turn.up.left.fill"
             case .news: return "newspaper.fill"
             case .voting: return "checklist"
+            case .iserv: return "graduationcap.fill"
             case .poll: return "arrow.clockwise"
             case .error: return "exclamationmark.triangle.fill"
             }
@@ -38,6 +40,7 @@ struct LogEntry: Codable, Identifiable, Equatable {
             case .message, .reply: return .blue
             case .news: return .purple
             case .voting: return .pink
+            case .iserv: return .indigo
             case .poll: return .secondary
             case .error: return .red
             }

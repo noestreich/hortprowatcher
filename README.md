@@ -1,9 +1,10 @@
 # HortPRO Watcher
 
 Menüleisten-App für macOS, die das [HortPRO Eltern-Portal](https://elternportal.hortpro.de)
-im Auge behält und per iMessage oder Pushover Bescheid gibt — wenn das Kind sich
+im Auge behält und per iMessage, E-Mail oder Pushover Bescheid gibt — wenn das Kind sich
 an- oder abmeldet, wenn eine Nachricht vom Hort kommt, wenn ein Aushang oder eine
-Abfrage auftaucht.
+Abfrage auftaucht. Auf Wunsch meldet es auch die Benachrichtigungen eines
+**iServ-Schulservers**, etwa neue Elternbriefe.
 
 Reines Swift/SwiftUI. Keine Abhängigkeiten, kein Xcode-Projekt, kein Paketmanager
 — nur die Standard-Frameworks und `swift build`.
@@ -87,15 +88,20 @@ hält dann über Neubauten hinweg.
 
 ## Was drin ist
 
-**Zugang** — E-Mail und Passwort fürs Eltern-Portal. Das Passwort landet im
+**HortPRO** — E-Mail und Passwort fürs Eltern-Portal. Das Passwort landet im
 Schlüsselbund, nie in den Einstellungen. „Anmelden und prüfen" meldet an und
 macht sofort einen Testlauf. Die Portal-Sitzung hält bis zu acht Wochen und
 verlängert sich bei jeder Abfrage — das Passwort wird danach praktisch nie
 wieder gebraucht.
 
+**iServ** (optional) — Server, Account und Passwort des Schulservers. Gemeldet
+wird, was dort an der Glocke neu auftaucht. Die App liest nur und markiert nichts
+als gelesen. Lehnt der Server die Anmeldung ab, probiert sie es nicht von selbst
+weiter, um das Konto nicht zu sperren. Konten mit Zwei-Faktor-Code gehen nicht.
+
 **Benachrichtigung** — beliebig viele iMessage-Empfänger. Deutsche Rufnummern
 werden automatisch nach `+49…` umgeschrieben, weil iMessage die Nationalform
-nicht zuverlässig auflöst. Optional zusätzlich Pushover (User Key + API Token,
+nicht zuverlässig auflöst. E-Mails gehen über Apple Mail raus. Optional zusätzlich Pushover (User Key + API Token,
 Token ebenfalls im Schlüsselbund) und lokale Mac-Mitteilungen. „Testnachricht
 an alle Empfänger senden" meldet pro Kanal zurück, ob es geklappt hat.
 
@@ -127,8 +133,9 @@ Zustand zurücksetzen" lässt sich das jederzeit wiederherstellen.
 
 | Pfad | Inhalt |
 |---|---|
-| Schlüsselbund `de.hortpro.watch` | Portal-Passwort, Pushover-Token |
-| `~/Library/Application Support/HortProWatch/cookies.json` | Sitzung |
+| Schlüsselbund `de.hortpro.watch` | Portal- und iServ-Passwort, Pushover-Token |
+| `~/Library/Application Support/HortProWatch/cookies.json` | Sitzung HortPRO |
+| `~/Library/Application Support/HortProWatch/iserv-cookies.json` | Sitzung iServ |
 | `~/Library/Application Support/HortProWatch/state.json` | gemerkter Stand |
 | `~/Library/Application Support/HortProWatch/log.json` | Verlauf |
 | `UserDefaults de.hortpro.watch` | übrige Einstellungen |
@@ -143,7 +150,8 @@ Sources/HortProWatch/
   Model/AppSettings.swift    Einstellungen, Zeitfensterlogik
   Model/LogStore.swift       Verlauf, persistiert
   Service/PortalClient.swift Actor, URLSession, Cookie-Persistenz
-  Service/Notifier.swift     iMessage (osascript), Pushover, Mitteilung
+  Service/IServClient.swift  Actor, Anmeldung und Benachrichtigungen von iServ
+  Service/Notifier.swift     iMessage und Mail (osascript), Pushover, Mitteilung
   Service/Watcher.swift      Poll-Schleife und Diff-Logik
   UI/                        Menüpanel, Einstellungen, Verlauf
 ```
@@ -160,7 +168,7 @@ Sources/HortProWatch/
 
 ## Hinweis
 
-Inoffizielles Privatprojekt ohne Verbindung zu AVI.DAT GmbH oder HortPRO. Die
+Inoffizielles Privatprojekt ohne Verbindung zu AVI.DAT GmbH, HortPRO oder IServ. Die
 verwendete Schnittstelle wurde aus dem öffentlich ausgelieferten JavaScript-Bundle
 der Weboberfläche rekonstruiert; sie ist nicht dokumentiert und kann sich jederzeit
 ändern. Nutzung auf eigene Verantwortung und nur mit dem eigenen Zugang.

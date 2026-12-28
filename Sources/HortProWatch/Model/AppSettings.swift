@@ -38,6 +38,33 @@ final class AppSettings: ObservableObject {
         return value
     }
 
+    // MARK: iServ (optional)
+    @Published private(set) var iservHost: String = ""
+    @Published private(set) var iservUsername: String = ""
+    @Published private(set) var hasIServPassword: Bool = false
+
+    /// Übernimmt alle drei Angaben auf einmal — erst auf Knopfdruck. Würde schon
+    /// beim Tippen gespeichert, könnte eine Abfrage das Passwort an eine halb
+    /// eingegebene Adresse schicken. `password == nil` lässt das alte stehen.
+    func setIServ(host: String, username: String, password: String?) {
+        iservHost = host
+        iservUsername = username
+        if let password {
+            if password.isEmpty {
+                Keychain.remove("iserv-password")
+            } else {
+                Keychain.set(password, for: "iserv-password")
+            }
+            hasIServPassword = !password.isEmpty
+        }
+        defaults.set(iservHost, forKey: "iservHost")
+        defaults.set(iservUsername, forKey: "iservUsername")
+        defaults.set(hasIServPassword, forKey: "hasIServPassword")
+    }
+
+    /// Greift auf den Schlüsselbund zu — nur bei abgelaufener Sitzung aufrufen.
+    func readIServPassword() -> String { Keychain.get("iserv-password") ?? "" }
+
     // MARK: Abfrage
     @Published var intervalMinutes: Int = 5 { didSet { persist() } }
     @Published var restrictToActiveHours: Bool = true { didSet { persist() } }
@@ -56,6 +83,8 @@ final class AppSettings: ObservableObject {
     // MARK: Benachrichtigung
     @Published var iMessageEnabled = true { didSet { persist() } }
     @Published var recipients: [String] = [] { didSet { persist() } }
+    @Published var emailEnabled = false { didSet { persist() } }
+    @Published var emailRecipients: [String] = [] { didSet { persist() } }
     @Published var pushoverEnabled = false { didSet { persist() } }
     @Published var pushoverUser: String = "" { didSet { persist() } }
     @Published var localNotificationsEnabled = false { didSet { persist() } }
@@ -100,6 +129,11 @@ final class AppSettings: ObservableObject {
         watchVotings = defaults.object(forKey: "watchVotings") as? Bool ?? true
         iMessageEnabled = defaults.object(forKey: "iMessageEnabled") as? Bool ?? true
         recipients = defaults.stringArray(forKey: "recipients") ?? []
+        emailEnabled = defaults.bool(forKey: "emailEnabled")
+        emailRecipients = defaults.stringArray(forKey: "emailRecipients") ?? []
+        iservHost = defaults.string(forKey: "iservHost") ?? ""
+        iservUsername = defaults.string(forKey: "iservUsername") ?? ""
+        hasIServPassword = defaults.bool(forKey: "hasIServPassword")
         pushoverEnabled = defaults.object(forKey: "pushoverEnabled") as? Bool ?? false
         pushoverUser = defaults.string(forKey: "pushoverUser") ?? ""
         localNotificationsEnabled = defaults.object(forKey: "localNotificationsEnabled") as? Bool ?? false
@@ -138,6 +172,8 @@ final class AppSettings: ObservableObject {
         defaults.set(watchVotings, forKey: "watchVotings")
         defaults.set(iMessageEnabled, forKey: "iMessageEnabled")
         defaults.set(recipients, forKey: "recipients")
+        defaults.set(emailEnabled, forKey: "emailEnabled")
+        defaults.set(emailRecipients, forKey: "emailRecipients")
         defaults.set(pushoverEnabled, forKey: "pushoverEnabled")
         defaults.set(pushoverUser, forKey: "pushoverUser")
         defaults.set(localNotificationsEnabled, forKey: "localNotificationsEnabled")
@@ -146,6 +182,10 @@ final class AppSettings: ObservableObject {
     // MARK: - Abgeleitetes
 
     var isConfigured: Bool { !email.isEmpty && hasPassword }
+    var isIServConfigured: Bool {
+        !iservHost.isEmpty && !iservUsername.isEmpty && hasIServPassword
+    }
+    var hasAnySource: Bool { isConfigured || isIServConfigured }
 
     /// Liegt "jetzt" im konfigurierten Abfragefenster?
     func isWithinActiveWindow(_ date: Date = Date()) -> Bool {

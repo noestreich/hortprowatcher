@@ -58,6 +58,7 @@ enum AppPaths {
     }()
 
     static var cookies: URL { supportDirectory.appendingPathComponent("cookies.json") }
+    static var iservCookies: URL { supportDirectory.appendingPathComponent("iserv-cookies.json") }
     static var state: URL { supportDirectory.appendingPathComponent("state.json") }
     static var log: URL { supportDirectory.appendingPathComponent("log.json") }
 }

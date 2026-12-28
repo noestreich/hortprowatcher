@@ -14,7 +14,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="HortPRO Watcher"
 BUNDLE_ID="de.hortpro.watch"
-VERSION="1.1"
+VERSION="1.2"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
 ZIP="$DIST/$APP_NAME-$VERSION.zip"
@@ -57,7 +57,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 
     <!-- Ohne diesen Text verweigert macOS das Steuern von Messages -->
     <key>NSAppleEventsUsageDescription</key>
-    <string>HortPRO Watcher verschickt Meldungen über die Nachrichten-App an die von dir eingetragenen Rufnummern.</string>
+    <string>HortPRO Watcher verschickt Meldungen über die Nachrichten-App und Mail an die von dir eingetragenen Empfänger.</string>
 </dict>
 </plist>
 PLIST

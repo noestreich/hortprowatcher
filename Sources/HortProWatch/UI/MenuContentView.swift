@@ -14,9 +14,9 @@ struct MenuContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            if !settings.isConfigured {
+            if !settings.hasAnySource {
                 notConfigured
-            } else if watcher.kidStatuses.isEmpty {
+            } else if settings.isConfigured, watcher.kidStatuses.isEmpty {
                 Text("Noch keine Daten — einmal „Jetzt prüfen“ auslösen.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -24,6 +24,13 @@ struct MenuContentView: View {
                 ForEach(watcher.kidStatuses) { status in
                     KidStatusRow(status: status)
                 }
+            }
+
+            if settings.isIServConfigured, let unread = watcher.iservUnread {
+                Label(unread == 0 ? "iServ: nichts Ungelesenes" : "iServ: \(unread) ungelesen",
+                      systemImage: "graduationcap")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if let error = watcher.lastError {
@@ -59,8 +66,8 @@ struct MenuContentView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .help(watcher.isRunning
-                      ? "Überwachung läuft — das Portal wird regelmäßig abgefragt."
-                      : "Überwachung pausiert — das Portal wird nicht abgefragt.")
+                      ? "Überwachung läuft — Portal und iServ werden regelmäßig abgefragt."
+                      : "Überwachung pausiert — es wird nichts abgefragt.")
             }
 
             if !watcher.isRunning {
@@ -125,7 +132,7 @@ struct MenuContentView: View {
                           systemImage: "arrow.clockwise")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled(watcher.isPolling || !settings.isConfigured)
+                .disabled(watcher.isPolling || !settings.hasAnySource)
 
                 Button {
                     open("log")

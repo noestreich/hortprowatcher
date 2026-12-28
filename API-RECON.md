@@ -134,3 +134,15 @@ Daten als die Ansicht braucht. Betrifft nur eigene Daten, aber unschön.
       Testaccount hat keine Nachrichten, Felder daher nur aus dem Bundle:
       `{title, body, form_type, form_values, signature?}`
 - [ ] Rate-Limits (bislang keine beobachtet)
+
+## iServ
+
+Ebenfalls inoffiziell. Orientiert an [IServAPI](https://github.com/Leo-Aqua/IServAPI) (MIT).
+
+- `GET /iserv/` leitet ohne Sitzung zu `/iserv/auth/login?_target_path=…`.
+- Dorthin `POST` mit `_username`, `_password`, `_remember_me` (Formular). Danach
+  HTTP- und Meta-Refresh-Weiterleitungen bis zur Startseite.
+- `GET /iserv/user/api/notifications` liefert die ungelesenen Benachrichtigungen:
+  `{status, data: {lastId, count, notifications: [{id, type, groupTitle, title, message, url, date, published}]}}`.
+  Ohne Sitzung: HTTP 401.
+- `url` (`/iserv/notification/goto/<id>`) nicht abrufen, das öffnet die Benachrichtigung.
