@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @MainActor
 final class AppState: ObservableObject {
@@ -12,6 +13,9 @@ final class AppState: ObservableObject {
         self.settings = settings
         self.log = log
         self.watcher = Watcher(settings: settings, log: log)
+
+        // Vor allem anderen: ein Klick auf eine Mitteilung kann die App erst starten.
+        UNUserNotificationCenter.current().delegate = NotificationClickHandler.shared
 
         // Nach jedem Start läuft die Überwachung von selbst. Ohne Zugangsdaten
         // nicht: dann startet sie, sobald der Zugang eingerichtet ist.

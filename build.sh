@@ -14,7 +14,7 @@ cd "$(dirname "$0")"
 
 APP_NAME="HortPRO Watcher"
 BUNDLE_ID="de.hortpro.watch"
-VERSION="1.2"
+VERSION="1.3"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
 ZIP="$DIST/$APP_NAME-$VERSION.zip"

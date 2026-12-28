@@ -98,11 +98,14 @@ wieder gebraucht.
 wird, was dort an der Glocke neu auftaucht. Die App liest nur und markiert nichts
 als gelesen. Lehnt der Server die Anmeldung ab, probiert sie es nicht von selbst
 weiter, um das Konto nicht zu sperren. Konten mit Zwei-Faktor-Code gehen nicht.
+Unter *Abfrage* lässt sich jede Art einzeln stummschalten; die Liste füllt sich
+selbst, sobald eine neue Art zum ersten Mal auftaucht.
 
 **Benachrichtigung** — beliebig viele iMessage-Empfänger. Deutsche Rufnummern
 werden automatisch nach `+49…` umgeschrieben, weil iMessage die Nationalform
 nicht zuverlässig auflöst. E-Mails gehen über Apple Mail raus. Optional zusätzlich Pushover (User Key + API Token,
-Token ebenfalls im Schlüsselbund) und lokale Mac-Mitteilungen. „Testnachricht
+Token ebenfalls im Schlüsselbund) und lokale Mac-Mitteilungen — ein
+Klick darauf öffnet den Elternbrief beziehungsweise das Eltern-Portal im Browser. „Testnachricht
 an alle Empfänger senden" meldet pro Kanal zurück, ob es geklappt hat.
 
 **Abfrage** — Intervall von 1 bis 120 Minuten, wirkt sofort ohne Neustart.

@@ -65,6 +65,8 @@ struct LogEntry: Codable, Identifiable, Equatable {
     var notified: [String] = []
     /// Fehlgeschlagene Zustellungen, damit stille Ausfälle sichtbar werden.
     var deliveryFailures: [String] = []
+    /// Adresse zum Öffnen im Browser. Optional, damit ältere log.json lesbar bleiben.
+    var link: URL?
 }
 
 @MainActor

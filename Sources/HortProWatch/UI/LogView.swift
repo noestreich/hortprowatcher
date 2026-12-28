@@ -129,6 +129,12 @@ private struct LogRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 deliveryLine
+                if let link = entry.link {
+                    Link(destination: link) {
+                        Label("Im Browser öffnen", systemImage: "arrow.up.right.square")
+                    }
+                    .font(.caption)
+                }
             }
 
             Spacer()

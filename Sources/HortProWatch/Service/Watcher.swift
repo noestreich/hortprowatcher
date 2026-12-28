@@ -24,6 +24,10 @@ struct WatchEvent {
     var title: String
     var detail: String
     var kidName: String
+    /// Ziel beim Klick; ohne Angabe die Startseite des Eltern-Portals.
+    var link: URL? = PortalClient.baseURL
+    /// Nur in den Verlauf, keine Benachrichtigung.
+    var muted = false
 }
 
 @MainActor
@@ -182,14 +186,15 @@ final class Watcher: ObservableObject {
         if force { iservBlocked = false }
         guard !iservBlocked else { return }
         do {
-            guard let server = URL(string: "https://" + settings.iservHost),
-                  server.host != nil else { throw IServError.invalidHost }
+            guard let server = settings.iservURL else { throw IServError.invalidHost }
             let settings = self.settings
             let items = try await iserv.notifications(
                 server: server, username: settings.iservUsername,
                 password: { await settings.readIServPassword() })
             iservError = nil
             iservUnread = items.count
+            settings.registerIServKinds(Dictionary(items.map { ($0.kindKey, $0.module) },
+                                                   uniquingKeysWith: { first, _ in first }))
 
             let known = state.iservSeen
             let fresh = Self.unseen(items, known: known ?? [])
@@ -204,7 +209,9 @@ final class Watcher: ObservableObject {
             }
             for item in fresh {
                 await record(.init(kind: .iserv, title: "iServ — \(item.module)",
-                                   detail: item.text, kidName: ""))
+                                   detail: item.text, kidName: "",
+                                   link: item.link(on: server),
+                                   muted: settings.iservMuted.contains(item.kindKey)))
             }
         } catch {
             let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -227,6 +234,7 @@ final class Watcher: ObservableObject {
         while isPolling { try? await Task.sleep(nanoseconds: 200_000_000) }
         if host != settings.iservHost || username != settings.iservUsername {
             state.iservSeen = nil
+            settings.resetIServKinds()
         }
         await iserv.signOut()       // sonst prüfte die alte Sitzung, nicht das Passwort
         settings.setIServ(host: host, username: username, password: password)
@@ -238,6 +246,7 @@ final class Watcher: ObservableObject {
         while isPolling { try? await Task.sleep(nanoseconds: 200_000_000) }
         await iserv.signOut()
         settings.setIServ(host: "", username: "", password: "")
+        settings.resetIServKinds()
         state.iservSeen = nil
         saveState()
         iservError = nil
@@ -384,12 +393,14 @@ final class Watcher: ObservableObject {
 
     private func record(_ event: WatchEvent) async {
         let entry = LogEntry(kind: event.kind, title: event.title,
-                             detail: event.detail, kidName: event.kidName)
+                             detail: event.detail, kidName: event.kidName,
+                             link: event.link)
         log.append(entry)
 
         let config = notificationConfig()
-        guard event.kind.isNotifiable, config.hasAnyChannel else { return }
+        guard event.kind.isNotifiable, !event.muted, config.hasAnyChannel else { return }
         let report = await Notifier.send(title: event.title, body: event.detail,
+                                         link: event.link,
                                          settings: config)
         log.markNotified(entry.id, ok: report.delivered, failed: report.failed)
     }

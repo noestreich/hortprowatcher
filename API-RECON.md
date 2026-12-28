@@ -145,4 +145,6 @@ Ebenfalls inoffiziell. Orientiert an [IServAPI](https://github.com/Leo-Aqua/ISer
 - `GET /iserv/user/api/notifications` liefert die ungelesenen Benachrichtigungen:
   `{status, data: {lastId, count, notifications: [{id, type, groupTitle, title, message, url, date, published}]}}`.
   Ohne Sitzung: HTTP 401.
-- `url` (`/iserv/notification/goto/<id>`) nicht abrufen, das öffnet die Benachrichtigung.
+- `url` (`/iserv/notification/goto/<id>`) leitet direkt zum Inhalt, etwa zum
+  Elternbrief samt Anhängen, und markiert die Benachrichtigung als gelesen.
+  Die App ruft sie deshalb nie selbst ab, sondern öffnet sie nur auf Klick.

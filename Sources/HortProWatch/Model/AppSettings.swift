@@ -62,6 +62,32 @@ final class AppSettings: ObservableObject {
         defaults.set(hasIServPassword, forKey: "hasIServPassword")
     }
 
+    /// Arten von iServ-Benachrichtigungen, die schon vorkamen (Schlüssel -> Name).
+    /// Füllt sich selbst, weil IServ keine Liste aller Arten anbietet.
+    @Published private(set) var iservKinds = AppSettings.knownIServKinds
+    /// Die einzige Art, deren Schlüssel gesichert bekannt ist.
+    private static let knownIServKinds = ["parentletter": "Elternbriefe"]
+    @Published private(set) var iservMuted: Set<String> = []
+
+    func registerIServKinds(_ found: [String: String]) {
+        let merged = iservKinds.merging(found) { known, _ in known }
+        guard merged != iservKinds else { return }
+        iservKinds = merged
+        defaults.set(merged, forKey: "iservKinds")
+    }
+
+    func setIServKind(_ key: String, muted: Bool) {
+        if muted { iservMuted.insert(key) } else { iservMuted.remove(key) }
+        defaults.set(Array(iservMuted), forKey: "iservMuted")
+    }
+
+    func resetIServKinds() {
+        iservKinds = Self.knownIServKinds
+        iservMuted = []
+        defaults.removeObject(forKey: "iservKinds")
+        defaults.removeObject(forKey: "iservMuted")
+    }
+
     /// Greift auf den Schlüsselbund zu — nur bei abgelaufener Sitzung aufrufen.
     func readIServPassword() -> String { Keychain.get("iserv-password") ?? "" }
 
@@ -133,6 +159,9 @@ final class AppSettings: ObservableObject {
         emailRecipients = defaults.stringArray(forKey: "emailRecipients") ?? []
         iservHost = defaults.string(forKey: "iservHost") ?? ""
         iservUsername = defaults.string(forKey: "iservUsername") ?? ""
+        iservKinds = defaults.dictionary(forKey: "iservKinds") as? [String: String]
+            ?? Self.knownIServKinds
+        iservMuted = Set(defaults.stringArray(forKey: "iservMuted") ?? [])
         hasIServPassword = defaults.bool(forKey: "hasIServPassword")
         pushoverEnabled = defaults.object(forKey: "pushoverEnabled") as? Bool ?? false
         pushoverUser = defaults.string(forKey: "pushoverUser") ?? ""
@@ -184,6 +213,11 @@ final class AppSettings: ObservableObject {
     var isConfigured: Bool { !email.isEmpty && hasPassword }
     var isIServConfigured: Bool {
         !iservHost.isEmpty && !iservUsername.isEmpty && hasIServPassword
+    }
+    var iservURL: URL? {
+        guard isIServConfigured, let url = URL(string: "https://" + iservHost),
+              url.host != nil else { return nil }
+        return url
     }
     var hasAnySource: Bool { isConfigured || isIServConfigured }
 

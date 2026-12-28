@@ -39,6 +39,19 @@ struct IServNotification: Decodable, Identifiable {
     let title: String?
     let message: String?
     let published: Bool?
+    let url: String?
+
+    /// Technischer Schlüssel der Art, z. B. "parentletter".
+    var kindKey: String { type.flatMap { $0.isEmpty ? nil : $0 } ?? "other" }
+
+    /// Sprungadresse zum Inhalt, etwa direkt zum Elternbrief. Nur auf dem
+    /// eigenen Schulserver — fremde Adressen werden verworfen.
+    func link(on server: URL) -> URL? {
+        guard let url, let target = URL(string: url, relativeTo: server)?.absoluteURL,
+              target.scheme == server.scheme, target.host == server.host,
+              target.port == server.port else { return nil }
+        return target
+    }
 
     /// "Elternbriefe: Neue Elternbriefe" -> "Elternbriefe"
     var module: String {

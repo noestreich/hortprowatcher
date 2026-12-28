@@ -26,6 +26,7 @@ enum Notifier {
 
     static func send(title: String,
                      body: String,
+                     link: URL? = nil,
                      settings: NotificationConfig) async -> DeliveryReport {
         var report = DeliveryReport()
         let text = title + "\n" + body
@@ -66,8 +67,11 @@ enum Notifier {
         }
 
         if settings.localNotifications {
-            await postLocalNotification(title: title, body: body)
-            report.delivered.append("Mac-Mitteilung")
+            if await postLocalNotification(title: title, body: body, link: link) {
+                report.delivered.append("Mac-Mitteilung")
+            } else {
+                report.failed.append("Mac-Mitteilung (in den Systemeinstellungen nicht erlaubt)")
+            }
         }
 
         return report
@@ -261,15 +265,44 @@ enum Notifier {
             .requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
-    private static func postLocalNotification(title: String, body: String) async {
+    private static func postLocalNotification(title: String, body: String,
+                                              link: URL?) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        guard await center.notificationSettings().authorizationStatus == .authorized
+        else { return false }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        if let link { content.userInfo = [NotificationClickHandler.linkKey: link.absoluteString] }
         let request = UNNotificationRequest(identifier: UUID().uuidString,
                                             content: content, trigger: nil)
-        try? await UNUserNotificationCenter.current().add(request)
+        do {
+            try await center.add(request)
+            return true
+        } catch {
+            return false
+        }
     }
+}
+
+/// Öffnet beim Klick auf eine Mac-Mitteilung den passenden Inhalt im Browser.
+final class NotificationClickHandler: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationClickHandler()
+    static let linkKey = "link"
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let text = response.notification.request.content.userInfo[Self.linkKey] as? String,
+              let url = URL(string: text), url.scheme == "https" else { return }
+        _ = await MainActor.run { NSWorkspace.shared.open(url) }
+    }
+
+    /// Auch zeigen, wenn gerade ein Fenster der App vorne ist.
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification)
+        async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
 }
 
 /// Momentaufnahme der Zustellwege — damit der Watcher nicht auf dem MainActor

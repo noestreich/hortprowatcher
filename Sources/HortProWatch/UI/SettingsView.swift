@@ -370,6 +370,10 @@ private struct NotificationTab: View {
                     .onChange(of: settings.localNotificationsEnabled) { _, on in
                         if on { Task { _ = await Notifier.requestLocalAuthorization() } }
                     }
+            } footer: {
+                Text("Ein Klick auf die Mitteilung öffnet den Inhalt im Browser: bei iServ "
+                   + "direkt den Elternbrief, bei HortPRO das Eltern-Portal.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section {
@@ -420,6 +424,7 @@ private struct NotificationTab: View {
             title: "HortPRO Watcher — Test",
             body: "Beispielmeldung: Dein Kind hat sich abgemeldet um 14:31 Uhr "
                 + "(seit 07:52).",
+            link: settings.iservURL?.appendingPathComponent("iserv/") ?? PortalClient.baseURL,
             settings: watcher.notificationConfig())
         var lines: [String] = []
         if !report.delivered.isEmpty {
@@ -497,6 +502,23 @@ private struct ScheduleTab: View {
                 Toggle("Nachrichten und Antworten", isOn: $settings.watchMessages)
                 Toggle("Aushänge", isOn: $settings.watchNews)
                 Toggle("Abfragen", isOn: $settings.watchVotings)
+            }
+
+            if settings.isIServConfigured {
+                Section {
+                    ForEach(settings.iservKinds.sorted { $0.value < $1.value }, id: \.key) { kind in
+                        Toggle(kind.value, isOn: Binding(
+                            get: { !settings.iservMuted.contains(kind.key) },
+                            set: { settings.setIServKind(kind.key, muted: !$0) }))
+                    }
+                } header: {
+                    Text("Worauf achten (iServ)")
+                } footer: {
+                    Text("Neue Arten erscheinen hier von selbst, sobald die erste Meldung "
+                       + "eintrifft, und sind zunächst an. Abgeschaltetes steht weiter im "
+                       + "Verlauf, wird aber nicht gemeldet.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section {
